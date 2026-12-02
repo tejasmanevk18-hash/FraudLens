@@ -566,6 +566,82 @@ def get_scan_history(user_id, limit=10):
             conn.close()
 
 
+def _admin_scan_select(cursor, table_name, scan_type, value_candidates):
+    if table_name in {"email_scans", "file_scans"}:
+        columns = _scan_table_columns(cursor, table_name)
+    else:
+        cursor.execute(f"SHOW COLUMNS FROM `{table_name}`")
+        columns = _column_names_from_cursor(cursor)
+
+    required = {"user_id", "result", "created_at"}
+    if not required.issubset(columns):
+        raise ValueError(f"{table_name} is missing required admin scan columns")
+    value_columns = [
+        next((candidate for candidate in candidates if candidate in columns), None)
+        for candidates in value_candidates
+    ]
+    value_columns = [column for column in value_columns if column]
+    content_expression = (
+        "CONCAT_WS(' - ', " + ", ".join(
+            f"NULLIF(CAST(s.`{column}` AS CHAR), '')" for column in value_columns
+        ) + ")"
+        if value_columns else "NULL"
+    )
+    return (
+        f"SELECT %s AS scan_type, u.full_name AS user_name, u.email AS user_email, "
+        f"{content_expression} AS scanned_content, s.result, s.created_at "
+        f"FROM `{table_name}` s JOIN users u ON u.id = s.user_id"
+    )
+
+
+def get_admin_scan_records(email_filter=""):
+    """Return all users' scan records, optionally filtering by user email."""
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        scan_tables = [
+            ("sms_scans", "SMS Scans", [("message",)]),
+            ("link_scans", "Link Scans", [("url",)]),
+            ("qr_scans", "QR Scans", [("qr_content",)]),
+            ("email_scans", "Email Scans", [
+                ("email_subject", "subject"),
+                ("sender_email", "sender"),
+                ("reply_to",),
+            ]),
+            ("file_scans", "File Scans", [
+                ("filename", "original_filename"),
+                ("file_type",),
+            ]),
+        ]
+        fragments = []
+        parameters = []
+        for table_name, scan_type, value_candidates in scan_tables:
+            fragment = _admin_scan_select(
+                cursor, table_name, scan_type, value_candidates
+            )
+            if email_filter:
+                fragment += " WHERE u.email LIKE %s"
+                parameters.extend((scan_type, f"%{email_filter}%"))
+            else:
+                parameters.append(scan_type)
+            fragments.append(fragment)
+
+        query = (
+            "SELECT scan_type, user_name, user_email, scanned_content, result, created_at "
+            "FROM (" + " UNION ALL ".join(fragments) +
+            ") AS admin_scan_records ORDER BY created_at DESC"
+        )
+        cursor.execute(query, tuple(parameters))
+        return cursor.fetchall() or []
+    finally:
+        if cursor:
+            cursor.close()
+        if conn and conn.is_connected():
+            conn.close()
+
+
 def get_scan_stats(user_id):
     """Return aggregate counts for only this user's scans."""
     conn = None

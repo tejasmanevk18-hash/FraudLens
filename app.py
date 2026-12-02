@@ -42,7 +42,8 @@ from db import (
     check_user_by_email, create_user, get_user_by_id, get_all_users,
     save_sms_scan, save_link_scan, save_qr_scan,
     save_email_scan, save_file_scan,
-    get_scan_history, get_scan_stats, DatabaseUnavailableError,
+    get_scan_history, get_scan_stats, get_admin_scan_records,
+    DatabaseUnavailableError,
     ensure_password_reset_tokens_table, create_password_reset_token,
     get_password_reset_token_record, mark_password_reset_token_used,
     update_user_password
@@ -57,6 +58,9 @@ app = Flask(__name__)
 # Falling back to a random key means sessions reset each restart — fine
 # for a dev/demo project, but call this out clearly.
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", os.urandom(24).hex())
+ADMIN_USER_ID = os.environ.get("ADMIN_USER_ID", "").strip()
+if ADMIN_USER_ID and not ADMIN_USER_ID.isdecimal():
+    app.logger.error("ADMIN_USER_ID must be the numeric id of an existing users row.")
 
 app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024  # 15 MB upload limit
 
@@ -314,11 +318,21 @@ def admin_required(view_func):
     def wrapped(*args, **kwargs):
         if "user_id" not in session:
             return redirect(url_for("login"))
-        if not session.get("is_admin"):
+        if not is_admin_user(session.get("user_id")):
             flash("You don't have permission to view that page.", "error")
             return redirect(url_for("dashboard"))
         return view_func(*args, **kwargs)
     return wrapped
+
+
+def is_admin_user(user_id):
+    """Check the authenticated database user against the configured admin ID."""
+    if not ADMIN_USER_ID:
+        return False
+    try:
+        return int(user_id) == int(ADMIN_USER_ID)
+    except (TypeError, ValueError):
+        return False
 
 
 def current_user_from_session():
@@ -332,7 +346,7 @@ def current_user_from_session():
         "id": session.get("user_id"),
         "full_name": session.get("full_name", ""),
         "email": session.get("email", ""),
-        "is_admin": session.get("is_admin", False),
+        "is_admin": is_admin_user(session.get("user_id")),
         "created_at": session.get("created_at", "")
     }
 
@@ -817,6 +831,26 @@ def api_users():
     return jsonify(success=True, users=get_all_users())
 
 
+@app.route("/admin")
+@admin_required
+def admin_scan_records():
+    admin_user = current_user_from_session()
+    email_filter = (request.args.get("email") or "").strip()
+    try:
+        records = get_admin_scan_records(email_filter)
+    except DatabaseUnavailableError:
+        app.logger.exception("MySQL unavailable while reading admin scan records")
+        return render_template(
+            "admin_scans.html", user=admin_user, records=[],
+            email_filter=email_filter,
+            error="Scan records are temporarily unavailable. Please try again."
+        ), 503
+    return render_template(
+        "admin_scans.html", user=admin_user, records=records,
+        email_filter=email_filter
+    )
+
+
 # ---------------------------------------------------------------------------
 # Auth API (JSON, called by script.js via fetch)
 # ---------------------------------------------------------------------------
@@ -881,7 +915,7 @@ def register_submit():
     session["user_id"] = new_user["id"]
     session["full_name"] = new_user["full_name"]
     session["email"] = new_user["email"]
-    session["is_admin"] = False
+    session["is_admin"] = is_admin_user(new_user["id"])
 
     return jsonify(success=True, message="Account created successfully! Redirecting to login…",
                     redirect=url_for("login")), 201
@@ -919,7 +953,7 @@ def login_submit():
     session["user_id"] = user["id"]
     session["full_name"] = user["full_name"]
     session["email"] = user["email"]
-    session["is_admin"] = False
+    session["is_admin"] = is_admin_user(user["id"])
 
     app.logger.info("User logged in successfully: %s (id=%s)", user["email"], user["id"])
     return jsonify(success=True, message="Login successful! Redirecting…", redirect=url_for("dashboard")), 200
@@ -964,7 +998,7 @@ def api_whoami():
         'email': user['email'],
         'is_active': user.get('is_active'),
         'created_at': user.get('created_at'),
-        'is_admin': False  # No admin field in users table
+        'is_admin': is_admin_user(user['id'])
     })
 
 
