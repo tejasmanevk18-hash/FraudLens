@@ -332,6 +332,23 @@ body {
   }
 }
 
+@media (min-width: 992px) {
+  .fl-sidebar-nav {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(190, 211, 255, 0.3) transparent;
+  }
+
+  .fl-sidebar-nav::-webkit-scrollbar { width: 5px; }
+  .fl-sidebar-nav::-webkit-scrollbar-thumb {
+    background-color: rgba(190, 211, 255, 0.3);
+    border-radius: 999px;
+  }
+  .fl-sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+}
+
 h1, h2, h3, h4, h5, .display-font {
   font-family: var(--font-display);
   color: var(--primary-color);
