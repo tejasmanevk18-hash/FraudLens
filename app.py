@@ -770,7 +770,10 @@ def dashboard():
     user = current_user_from_session()
     stats = get_scan_stats(user["id"])
     recent = get_scan_history(user["id"])
-    return render_template("dashboard.html", user=user, stats=stats, recent=recent)
+    return render_template(
+        "dashboard.html", user=user, is_admin=is_admin_user(user["id"]),
+        stats=stats, recent=recent
+    )
 
 
 @app.route("/sms_detector")

@@ -33,7 +33,7 @@
         <a class="fl-nav-item" href="{{ url_for('file_scanner') }}"><span class="fl-nav-icon"><i class="bi bi-file-earmark-check"></i></span><span>File Scanner</span></a>
         <a class="fl-nav-item" href="{{ url_for('safety_hub') }}"><span class="fl-nav-icon"><i class="bi bi-shield-check"></i></span><span>Cyber Safety Hub</span></a>
         <a class="fl-nav-item" href="{{ url_for('contact') }}"><span class="fl-nav-icon"><i class="bi bi-envelope-paper"></i></span><span>Contact Us</span></a>
-        {% if user.is_admin %}<a class="fl-nav-item" href="{{ url_for('admin_scan_records') }}"><span class="fl-nav-icon"><i class="bi bi-clipboard-data"></i></span><span>Admin Panel</span></a>{% endif %}
+        {% if is_admin %}<a class="fl-nav-item" href="{{ url_for('admin_scan_records') }}"><span class="fl-nav-icon"><i class="bi bi-clipboard-data"></i></span><span>Admin Panel</span></a>{% endif %}
       </nav>
 
       <div class="fl-security-card">

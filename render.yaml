@@ -26,3 +26,5 @@ services:
         sync: false
       - key: DB_PORT
         sync: false
+      - key: ADMIN_USER_ID
+        sync: false
